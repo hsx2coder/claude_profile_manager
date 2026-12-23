@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.claudepm.ProfileManager</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Claude Profile Manager</name>
+  <summary>Manage multiple Claude Desktop and Claude Code CLI profiles</summary>
+  <description>
+    <p>
+      Create, clone and manage several isolated Claude Desktop profiles, route claude:// sign-in links
+      to the right profile, and keep a separate Claude Code CLI login for each profile.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.claudepm.ProfileManager.desktop</launchable>
+  <developer id="io.github.claudepm">
+    <name>beheoxinh</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

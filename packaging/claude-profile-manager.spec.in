@@ -1,0 +1,53 @@
+# Sinh bởi build.sh — đừng sửa bản trong build/.
+%global appid io.github.claudepm.ProfileManager
+%global appdir %{_datadir}/claude-profile-manager
+# Mã Python nằm ngoài site-packages: không byte-compile lúc build (Python tự cache khi chạy nếu được).
+%global __brp_python_bytecompile %{nil}
+
+Name:           claude-profile-manager
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Manage multiple Claude Desktop and Claude Code CLI profiles
+License:        MIT
+BuildArch:      noarch
+Source0:        %{name}-%{version}.tar.gz
+
+Requires:       python3 >= 3.11
+Requires:       python3-gobject
+Requires:       gtk4
+Requires:       libadwaita >= 1.7
+Requires:       python3-pillow
+Recommends:     vte291-gtk4
+Recommends:     xdg-utils
+Recommends:     desktop-file-utils
+Recommends:     gtk-update-icon-cache
+
+%description
+GTK4/libadwaita app that creates, clones and manages isolated Claude Desktop profiles,
+routes claude:// sign-in links and keeps a separate Claude Code CLI login per profile.
+
+%prep
+%setup -q
+
+%build
+
+%install
+install -d %{buildroot}%{appdir}
+cp -a claude_profile_manager data %{buildroot}%{appdir}/
+install -Dm755 packaging/claude-profile-manager.launcher %{buildroot}%{_bindir}/claude-profile-manager
+install -Dm644 packaging/%{appid}.desktop %{buildroot}%{_datadir}/applications/%{appid}.desktop
+install -Dm644 data/claude-profile-manager.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
+install -Dm644 packaging/%{appid}.metainfo.xml %{buildroot}%{_metainfodir}/%{appid}.metainfo.xml
+install -Dm644 README.md %{buildroot}%{_docdir}/%{name}/README.md
+
+%files
+%{_bindir}/claude-profile-manager
+%{appdir}
+%{_datadir}/applications/%{appid}.desktop
+%{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
+%{_metainfodir}/%{appid}.metainfo.xml
+%{_docdir}/%{name}
+
+%changelog
+* @CHANGELOG_DATE@ beheoxinh - @VERSION@-1
+- Bản đóng gói tự động từ build.sh

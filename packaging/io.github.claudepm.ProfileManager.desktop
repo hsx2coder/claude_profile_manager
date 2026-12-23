@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Claude Profile Manager
+Comment=Tạo, clone và quản lý các profile Claude Desktop & Claude Code CLI
+Keywords=Claude;Profile;Account;AI;CLI;
+Exec=claude-profile-manager
+Icon=io.github.claudepm.ProfileManager
+Type=Application
+Terminal=false
+Categories=Utility;
+StartupNotify=true
+StartupWMClass=io.github.claudepm.ProfileManager

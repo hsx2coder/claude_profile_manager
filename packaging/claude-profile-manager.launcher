@@ -1,0 +1,8 @@
+#!/bin/sh
+# Launcher của gói hệ thống (rpm/deb); build.sh điền sẵn thư mục cài app vào PYTHONPATH.
+# -P: không thêm thư mục hiện tại vào sys.path (tránh import nhầm module cùng tên).
+CLAUDE_PM_LAUNCHER="$(readlink -f "$0")"
+export CLAUDE_PM_LAUNCHER
+PYTHONPATH="@APPDIR@${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+exec /usr/bin/python3 -P -m claude_profile_manager "$@"
