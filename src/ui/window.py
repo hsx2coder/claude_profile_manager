@@ -194,10 +194,13 @@ class MainWindow(Adw.ApplicationWindow):
 
         page = Adw.PreferencesPage()
         original = Adw.PreferencesGroup(title="Claude gốc")
-        self.default_row = Adw.ActionRow(title="Claude (mặc định)", subtitle=self.pm.s.default_data_dir)
-        self.default_row.add_prefix(profile_image(self.pm.s.base_icon, 32))
+        self.default_row = Adw.ActionRow(title="Claude (mặc định)")
+        self.default_icon = Gtk.Image(pixel_size=32)
+        self.default_row.add_prefix(self.default_icon)
         self.default_row.add_suffix(icon_button("folder-open-symbolic", "Mở thư mục",
                                                 lambda: open_path(self.pm.s.default_data_dir)))
+        self.default_row.add_suffix(icon_button("emblem-system-symbolic", "Sửa icon và mục App Menu của Claude gốc",
+                                                lambda: self.repair("default")))
         self.default_row.add_suffix(text_button("Mở", lambda: self.launch("default")))
         original.add(self.default_row)
         page.add(original)
@@ -240,6 +243,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _update_dashboard(self) -> None:
         self.int_banner.set_revealed(not integration.dispatcher_is_ours(self.pm.s))
+        self.default_row.set_subtitle(self.pm.s.default_data_dir)
+        set_image(self.default_icon, self.pm.s.resolved_base_icon)
         self.dash_group.set_description("" if self._names else "Chưa có profile riêng.")
         # route combo
         keys = ["popup", "default"] + self._names
@@ -543,6 +548,11 @@ class MainWindow(Adw.ApplicationWindow):
         toast(self, "Hãy bấm đăng nhập trong cửa sổ Claude vừa mở — liên kết sẽ quay về profile này", 6)
 
     def repair(self, name: str) -> None:
+        if name == "default":
+            run_async(lambda: integration.repair_default_desktop(self.pm.s),
+                      lambda path: (self.log(f"[default] App Menu: {path}"), toast(self, "Đã sửa mục Claude gốc")),
+                      lambda e: error_dialog(self, "Không sửa được mục Claude gốc", e))
+            return
         run_async(lambda: self.pm.repair(name, log=lambda m: self.log(f"[{name}] {m}")),
                   lambda _p: (self.refresh(select=name), toast(self, "Đã tạo lại icon & shortcut")),
                   lambda e: error_dialog(self, "Không sửa được", e))

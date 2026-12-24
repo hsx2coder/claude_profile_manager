@@ -112,7 +112,7 @@ class SessionsPage(Gtk.Box):
         return self.pm.store.get(profile).get("display_name") or profile
 
     def icon(self, profile: str) -> str:
-        return self.pm.s.base_icon if profile == DEFAULT else self.pm.icon_path(profile)
+        return self.pm.s.resolved_base_icon if profile == DEFAULT else self.pm.icon_path(profile)
 
     def targets(self, s: Session) -> list[str]:
         if s.kind == DESKTOP:

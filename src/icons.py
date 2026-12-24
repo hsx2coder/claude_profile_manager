@@ -4,6 +4,7 @@ from __future__ import annotations
 import glob
 import hashlib
 import os
+import tempfile
 
 PALETTE: list[tuple[int, int, int]] = [
     (139, 92, 246),   # purple
@@ -18,14 +19,22 @@ PALETTE: list[tuple[int, int, int]] = [
     (217, 70, 239),   # fuchsia
 ]
 
-# Huy hiệu: tâm (200, 200), bán kính trong 48. Lấy mẫu sát mép trong (ngoài vùng chữ) ở 4 phía và
-# chọn màu xuất hiện nhiều nhất — điểm cũ (175, 200) trúng nét chữ rộng như "W" hoặc 2 chữ cái.
-BADGE_SAMPLE_POINTS = ((200, 157), (157, 200), (243, 200), (200, 243), (175, 200))
+ICON_SIZE = 256
+ART_SIZE = 224
+BADGE_COLOR_KEY = "ClaudeProfileBadgeColor"
+# Existing icons have no color metadata, so sample away from their badge lettering.
+LEGACY_BADGE_SAMPLE_POINTS = ((200, 157), (157, 200), (243, 200), (200, 243), (175, 200))
 
 
 def _badge_rgb(im) -> tuple[int, int, int] | None:
+    color = im.info.get(BADGE_COLOR_KEY)
+    if isinstance(color, str):
+        try:
+            return hex_to_rgb(color)
+        except ValueError:
+            pass
     counts: dict[tuple[int, int, int], int] = {}
-    for pt in BADGE_SAMPLE_POINTS:
+    for pt in LEGACY_BADGE_SAMPLE_POINTS:
         r, g, b, a = im.getpixel(pt)
         if a > 200:
             counts[(r, g, b)] = counts.get((r, g, b), 0) + 1
@@ -60,7 +69,7 @@ def used_badge_colors(icon_dir: str, exclude: str | None = None) -> list[tuple[i
         try:
             with Image.open(p) as im:
                 im = im.convert("RGBA")
-                if im.size == (256, 256):
+                if im.size == (ICON_SIZE, ICON_SIZE):
                     rgb = _badge_rgb(im)
                     if rgb:
                         used.append(rgb)
@@ -75,7 +84,7 @@ def read_badge_color(icon_path: str) -> str | None:
     try:
         with Image.open(icon_path) as im:
             im = im.convert("RGBA")
-            if im.size != (256, 256):
+            if im.size != (ICON_SIZE, ICON_SIZE):
                 return None
             rgb = _badge_rgb(im)
             return rgb_to_hex(rgb) if rgb else None
@@ -92,6 +101,45 @@ def pick_color(profile: str, icon_dir: str, icon_path: str) -> tuple[int, int, i
     return PALETTE[idx]
 
 
+def load_desktop_icon(base_icon: str):
+    """Normalize the visible artwork to the same proportions as the manager's app icon."""
+    from PIL import Image
+
+    if not base_icon or not os.path.isfile(base_icon):
+        raise FileNotFoundError("Không tìm thấy icon gốc của claude-desktop (xem Cài đặt → Icon gốc)")
+
+    with Image.open(base_icon) as im:
+        source = im.convert("RGBA")
+    alpha = source.getchannel("A")
+    bounds = alpha.point(lambda value: 255 if value >= 128 else 0).getbbox() or alpha.getbbox()
+    size = (ICON_SIZE, ICON_SIZE)
+    if not bounds:
+        return Image.new("RGBA", size)
+
+    left, top, right, bottom = bounds
+    # Position the solid artwork and keep the source's antialiased edges and shadows.
+    scale = max(right - left, bottom - top) / ART_SIZE
+    source_x = (left + right - ICON_SIZE * scale) / 2
+    source_y = (top + bottom - ICON_SIZE * scale) / 2
+    return source.transform(
+        size, Image.Transform.AFFINE, (scale, 0, source_x, 0, scale, source_y), Image.Resampling.BICUBIC,
+    )
+
+
+def save_png(image, path: str | os.PathLike, *, pnginfo=None) -> None:
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, temp_path = tempfile.mkstemp(prefix=".claude-icon-", suffix=".png", dir=directory)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            image.save(output, "PNG", pnginfo=pnginfo)
+            os.fchmod(output.fileno(), 0o644)
+        os.replace(temp_path, path)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
+
+
 def render_icon(
     profile: str,
     icon_path: str,
@@ -103,36 +151,29 @@ def render_icon(
     letter: str = "",
 ) -> str:
     """Ghi icon PNG 256x256 vào icon_path. Trả về màu huy hiệu dạng #rrggbb."""
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
 
-    if not base_icon or not os.path.isfile(base_icon):
-        raise FileNotFoundError("Không tìm thấy icon gốc của claude-desktop (xem Cài đặt → Icon gốc)")
-
-    with Image.open(base_icon) as im:
-        base = im.convert("RGBA")
-    if base.size != (256, 256):
-        base = base.resize((256, 256), Image.Resampling.LANCZOS)
-
+    base = load_desktop_icon(base_icon)
     chosen = hex_to_rgb(color) if color else pick_color(profile, icon_dir, icon_path)
 
     scale = 4
-    overlay = Image.new("RGBA", (256 * scale, 256 * scale), (0, 0, 0, 0))
+    overlay = Image.new("RGBA", (ICON_SIZE * scale, ICON_SIZE * scale))
     draw = ImageDraw.Draw(overlay)
-    draw.ellipse([148 * scale, 148 * scale, 252 * scale, 252 * scale], fill=(255, 255, 255, 255))
-    draw.ellipse([152 * scale, 152 * scale, 248 * scale, 248 * scale], fill=(*chosen, 255))
+    draw.ellipse([154 * scale, 154 * scale, 230 * scale, 230 * scale], fill=(255, 255, 255, 255))
+    draw.ellipse([157 * scale, 157 * scale, 227 * scale, 227 * scale], fill=(*chosen, 255))
 
     text = (letter or profile[:1]).strip()[:2].upper() or "?"
-    size = 56 if len(text) == 1 else 40
+    size = 42 if len(text) == 1 else 30
     if font_path and os.path.isfile(font_path):
         font = ImageFont.truetype(font_path, size * scale)
     else:
         font = ImageFont.load_default(size=size * scale)
-    draw.text((200 * scale, 202 * scale), text, fill=(255, 255, 255, 255), font=font, anchor="mm")
+    draw.text((192 * scale, 193 * scale), text, fill=(255, 255, 255, 255), font=font, anchor="mm")
 
-    badge = overlay.resize((256, 256), Image.Resampling.LANCZOS)
+    badge = overlay.resize(base.size, Image.Resampling.LANCZOS)
     out = Image.alpha_composite(base, badge)
-    os.makedirs(os.path.dirname(icon_path), exist_ok=True)
-    tmp = icon_path + ".tmp.png"
-    out.save(tmp, "PNG")
-    os.replace(tmp, icon_path)
-    return rgb_to_hex(chosen)
+    badge_color = rgb_to_hex(chosen)
+    metadata = PngImagePlugin.PngInfo()
+    metadata.add_text(BADGE_COLOR_KEY, badge_color)
+    save_png(out, icon_path, pnginfo=metadata)
+    return badge_color

@@ -99,6 +99,8 @@ python3 -m src --help
 
 Lệnh con: `list create remove repair rename route launch stop cli-status cli-login cli-logout cli-run wrapper export import install uninstall sessions`.
 
+`python3 -m src repair default` khôi phục mục App Menu và tạo icon Claude gốc cùng tỷ lệ với icon profile. Trong GUI, dùng nút sửa trên hàng **Claude (mặc định)**.
+
 ```bash
 python3 -m src sessions list [--profile P] [--kind desktop|cli] [--json]
 python3 -m src sessions copy <profile-nguồn> <id hoặc ≥6 ký tự đầu> <profile-đích> [--stop-running]

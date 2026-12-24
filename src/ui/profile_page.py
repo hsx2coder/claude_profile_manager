@@ -215,8 +215,7 @@ class ProfilePage(Gtk.Box):
         prev.add(self.preview_img)
         page.add(prev)
 
-        g = Adw.PreferencesGroup(title="Hiển thị",
-                                 description="Áp dụng cho App Menu, shortcut Desktop và icon trên thanh dock.")
+        g = Adw.PreferencesGroup(title="Hiển thị", description="Áp dụng cho App Menu và shortcut Desktop.")
         self.d_display = Adw.EntryRow(title="Tên hiển thị")
         self.d_letter = Adw.EntryRow(title="Chữ trên huy hiệu (1–2 ký tự, trống = chữ đầu của tên)")
         self.d_color_auto = Adw.SwitchRow(title="Màu tự động")
@@ -278,8 +277,9 @@ class ProfilePage(Gtk.Box):
         if not color:
             color = p.meta.get("color") or icons.read_badge_color(p.icon_path) or ""
         try:
-            icons.render_icon(p.name, self._preview_path, base_icon=self.pm.s.base_icon, icon_dir=self.pm.s.icon_dir,
-                              font_path=self.pm.s.font_path, color=color, letter=self.d_letter.get_text().strip())
+            icons.render_icon(p.name, self._preview_path, base_icon=self.pm.s.resolved_base_icon,
+                              icon_dir=self.pm.s.icon_dir, font_path=self.pm.s.font_path, color=color,
+                              letter=self.d_letter.get_text().strip())
             set_image(self.preview_img, self._preview_path)
         except Exception:  # noqa: BLE001 — chỉ là xem trước
             pass

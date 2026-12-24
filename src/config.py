@@ -115,14 +115,22 @@ class Settings:
         for key, value in defaults.items():
             if not getattr(self, key):
                 setattr(self, key, value)
-        if not self.base_icon:
-            for cand in (
-                "/usr/share/icons/hicolor/256x256/apps/claude-desktop.png",
-                "/usr/lib/claude-desktop/resources/icon.png",
-            ):
-                if os.path.isfile(cand):
-                    self.base_icon = cand
-                    break
+    @property
+    def resolved_base_icon(self) -> str:
+        if self.base_icon:
+            return os.path.expanduser(self.base_icon)
+
+        binary = Path(self.claude_desktop_bin).expanduser().resolve()
+        user_data = Path(os.environ.get("XDG_DATA_HOME") or _home() / ".local/share")
+        data_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(os.pathsep)
+        themed_icon = Path("icons/hicolor/256x256/apps/claude-desktop.png")
+        candidates = (
+            user_data / themed_icon,
+            *(Path(directory) / themed_icon for directory in data_dirs if directory),
+            binary.parent / "resources/icon.png",
+            Path("/usr/lib/claude-desktop/resources/icon.png"),
+        )
+        return next((str(path) for path in candidates if path.is_file()), "")
 
     @property
     def icon_theme_dir(self) -> str:

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from PIL import Image  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 from src import archive, browsers, cli_auth, icons, integration, mimeapps, processes  # noqa: E402
 from src.config import MetaStore, Settings  # noqa: E402
@@ -72,6 +72,38 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(Settings.load(path).claude_desktop_bin, user_bin)
                 self.assertEqual(Settings(claude_desktop_bin="/custom/claude").claude_desktop_bin, "/custom/claude")
 
+    def test_resolves_bundled_icon_through_launcher_symlink(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            root = Path(dirname)
+            bundle = root / "Claude Desktop"
+            resources = bundle / "resources"
+            resources.mkdir(parents=True)
+            binary = bundle / "claude-desktop"
+            binary.touch()
+            link = root / "claude-desktop"
+            link.symlink_to(binary)
+            bundled_icon = resources / "icon.png"
+            bundled_icon.touch()
+            s = Settings(claude_desktop_bin=str(link))
+            with patch.dict(os.environ, {"XDG_DATA_HOME": dirname, "XDG_DATA_DIRS": dirname}):
+                self.assertEqual(s.resolved_base_icon, str(bundled_icon))
+            self.assertEqual(s.base_icon, "")
+
+    def test_resolves_user_theme_icon_and_keeps_explicit_override(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            root = Path(dirname)
+            icon = root / "icons/hicolor/256x256/apps/claude-desktop.png"
+            icon.parent.mkdir(parents=True)
+            icon.touch()
+            bundle_icon = root / "resources/icon.png"
+            bundle_icon.parent.mkdir()
+            bundle_icon.touch()
+            s = Settings(claude_desktop_bin=str(root / "claude-desktop"))
+            with patch.dict(os.environ, {"XDG_DATA_HOME": dirname}):
+                self.assertEqual(s.resolved_base_icon, str(icon))
+                s.base_icon = str(root / "custom.png")
+                self.assertEqual(s.resolved_base_icon, s.base_icon)
+
 
 class CreateTests(Env):
     def test_create_writes_everything(self):
@@ -93,9 +125,48 @@ class CreateTests(Env):
         self.pm.create("bob")
         self.assertNotEqual(self.store.get("alice")["color"], self.store.get("bob")["color"])
 
+    def test_launcher_refreshes_managed_file_and_preserves_custom_script(self):
+        self.assertTrue(self.pm.ensure_launcher())
+        launcher = Path(self.s.launcher)
+        self.s.claude_desktop_bin = str(self.root / "Claude Desktop" / "claude-desktop")
+        self.assertTrue(self.pm.ensure_launcher())
+        self.assertEqual(launcher.read_text(), self.pm.launcher_script())
+        self.assertFalse(self.pm.ensure_launcher())
+        custom_script = "#!/usr/bin/env bash\nexec /my/claude \"$@\"\n"
+        launcher.write_text(custom_script)
+        self.assertFalse(self.pm.ensure_launcher())
+        self.assertEqual(launcher.read_text(), custom_script)
+
     def test_explicit_color_and_letter(self):
         p = self.pm.create("carol", color="#112233", letter="Z")
         self.assertEqual(icons.read_badge_color(p.icon_path), "#112233")
+
+    def test_generated_icon_fits_desktop_icon_margins(self):
+        p = self.pm.create("carol", color="#112233", letter="W")
+        with Image.open(p.icon_path) as im:
+            self.assertEqual(im.size, (256, 256))
+            visible = im.getchannel("A").point(lambda value: 255 if value >= 128 else 0)
+            self.assertEqual(visible.getbbox(), (16, 16, 240, 240))
+            badge = Image.new("1", im.size)
+            badge.putdata([pixel == (17, 34, 51, 255) for pixel in im.getdata()])
+            left, top, right, bottom = badge.getbbox()
+            self.assertLessEqual(max(right - left, bottom - top), 72)
+
+    def test_desktop_icon_normalizes_visible_artwork_inside_transparent_padding(self):
+        image = Image.new("RGBA", (256, 256))
+        image.paste((200, 120, 80, 255), (32, 32, 224, 224))
+        image.paste((200, 120, 80, 10), (0, 0, 10, 10))
+        path = self.root / "padded.png"
+        image.save(path)
+        alpha = icons.load_desktop_icon(str(path)).getchannel("A")
+        self.assertEqual(alpha.point(lambda value: 255 if value >= 128 else 0).getbbox(), (16, 16, 240, 240))
+
+    def test_reads_legacy_badge_color_without_metadata(self):
+        image = Image.new("RGBA", (256, 256), (200, 120, 80, 255))
+        ImageDraw.Draw(image).ellipse((152, 152, 248, 248), fill=(17, 34, 51, 255))
+        path = self.root / "legacy.png"
+        image.save(path)
+        self.assertEqual(icons.read_badge_color(str(path)), "#112233")
 
     def test_badge_color_with_wide_letters(self):
         for i, letter in enumerate(("W", "MW", "WW", "AB", "@")):
@@ -447,6 +518,80 @@ class ArchiveTests(Env):
 
 
 class IntegrationTests(Env):
+    def test_repair_default_creates_launcher_and_icon_without_touching_data(self):
+        data_dir = Path(self.s.default_data_dir)
+        data_dir.mkdir()
+        data = data_dir / "config.json"
+        data.write_text('{"example": true}', encoding="utf-8")
+        mime = Path(self.s.mimeapps)
+        mime.write_text("[Default Applications]\nx-scheme-handler/claude=other.desktop\n", encoding="utf-8")
+        route = mime.read_bytes()
+
+        with patch.dict(os.environ, {
+            "XDG_DATA_HOME": str(self.root / "empty-xdg"), "XDG_DATA_DIRS": str(self.root / "empty-xdg"),
+        }):
+            repaired = integration.repair_default_desktop(self.s)
+
+        entry = Path(self.s.app_dir) / self.s.default_desktop_file
+        icon = Path(self.s.icon_dir) / "com.anthropic.Claude-cpm.png"
+        self.assertEqual(repaired, entry)
+        content = entry.read_text(encoding="utf-8")
+        self.assertTrue(content.startswith("[Desktop Entry]\n"))
+        exec_line = next(line for line in content.splitlines() if line.startswith("Exec="))
+        self.assertEqual(Path(exec_line.removeprefix("Exec=").split()[0]).resolve(),
+                         Path(self.s.claude_desktop_bin).resolve())
+        self.assertIn(f"Icon={icon}\n", content)
+        self.assertIn("MimeType=x-scheme-handler/claude;\n", content)
+        self.assertIn("[Desktop Action ", content)
+        self.assertNotIn("X-Claude-Generated", content)
+        with Image.open(icon) as image:
+            self.assertEqual(image.size, (256, 256))
+            alpha = image.getchannel("A").point(lambda value: 255 if value >= 128 else 0)
+            self.assertEqual(alpha.getbbox(), (16, 16, 240, 240))
+        self.assertEqual(mime.read_bytes(), route)
+        self.assertEqual(data.read_text(encoding="utf-8"), '{"example": true}')
+        self.assertFalse(Path(self.s.dummy_root).exists())
+
+    def test_repair_default_preserves_custom_launcher_and_actions(self):
+        entry = Path(self.s.app_dir) / self.s.default_desktop_file
+        entry.parent.mkdir()
+        main = (
+            "[Desktop Entry]\n"
+            "Name=Claude Custom\n"
+            "Exec=custom-launcher %U\n"
+            "Icon=old-icon\n"
+            "X-Claude-Generated=true\n"
+            "Actions=Existing;\n\n"
+        )
+        action = "[Desktop Action Existing]\nName=Existing\nExec=custom-action\nIcon=action-icon\n"
+        entry.write_text(main + action, encoding="utf-8")
+
+        self.assertEqual(integration.repair_default_desktop(self.s), entry)
+        repaired = entry.read_text(encoding="utf-8")
+        self.assertIn("Name=Claude Custom\n", repaired)
+        self.assertIn("Exec=custom-launcher %U\n", repaired)
+        self.assertIn("Actions=Existing;\n", repaired)
+        self.assertIn(f"Icon={self.s.icon_dir}/com.anthropic.Claude-cpm.png\n", repaired)
+        self.assertTrue(repaired.endswith(action))
+        self.assertNotIn("X-Claude-Generated", repaired)
+        self.assertNotIn("Icon=old-icon", repaired)
+        self.assertEqual(integration.repair_default_desktop(self.s), entry)
+        self.assertEqual(entry.read_text(encoding="utf-8"), repaired)
+
+    def test_repair_default_copies_system_launcher_into_user_directory(self):
+        data_dir = self.root / "system-xdg"
+        template = data_dir / "applications" / self.s.default_desktop_file
+        template.parent.mkdir(parents=True)
+        vendor = "[Desktop Entry]\nName=Claude Vendor\nExec=vendor-launcher %U\nIcon=vendor-icon\n"
+        template.write_text(vendor, encoding="utf-8")
+
+        with patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root / "empty-xdg"), "XDG_DATA_DIRS": str(data_dir)}):
+            entry = integration.repair_default_desktop(self.s)
+
+        self.assertEqual(entry, Path(self.s.app_dir) / self.s.default_desktop_file)
+        self.assertIn("Exec=vendor-launcher %U\n", entry.read_text(encoding="utf-8"))
+        self.assertEqual(template.read_text(encoding="utf-8"), vendor)
+
     def test_install_backs_up_legacy_dispatcher(self):
         Path(self.s.app_dir).mkdir(parents=True)
         legacy = Path(self.s.app_dir, self.s.dispatcher_desktop)

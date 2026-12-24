@@ -10,12 +10,14 @@ App có thể chạy theo 3 kiểu cài đặt (install_kind()):
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import sys
 import zipfile
+from pathlib import Path
 
-from . import APP_ID, APP_NAME
+from . import APP_ID, APP_NAME, icons
 from .config import Settings, atomic_write_text
 from .util import desktop_exec_quote, refresh_desktop_caches
 
@@ -151,6 +153,74 @@ def dispatcher_entry(settings: Settings) -> str:
         "StartupNotify=true\n"
         f"{DISPATCH_MARKER}\n"
     )
+
+
+def _new_default_desktop(settings: Settings) -> str:
+    binary = shutil.which(os.path.expanduser(settings.claude_desktop_bin))
+    if not binary:
+        raise FileNotFoundError(f"Không tìm thấy Claude Desktop: {settings.claude_desktop_bin}")
+    binary = os.path.abspath(binary)
+    cmd = desktop_exec_quote(binary)
+    actions = (
+        ("NewChat", "New Chat", "claude://claude.ai/new?surface=chat&source=desktop_action"),
+        ("NewCode", "New Claude Code Session", "claude://code/new?source=desktop_action"),
+        ("ContinueLast", "Continue Last Claude Code Session", "claude://code/continue?session=last&source=desktop_action"),
+        ("NeedsInput", "Sessions Waiting for You", "claude://code/needs-input?source=desktop_action"),
+    )
+    lines = [
+        "[Desktop Entry]",
+        "Name=Claude",
+        f"Exec={cmd} %U",
+        f"TryExec={binary}",
+        "Type=Application",
+        "Terminal=false",
+        "StartupNotify=true",
+        f"StartupWMClass={Path(settings.default_desktop_file).stem}",
+        "Categories=Utility;",
+        "MimeType=x-scheme-handler/claude;",
+        "Actions=" + "".join(f"{action};" for action, _, _ in actions),
+    ]
+    for action, label, url in actions:
+        lines.extend(("", f"[Desktop Action {action}]", f"Name={label}", f'Exec={cmd} "{url}"'))
+    return "\n".join(lines) + "\n"
+
+
+def _set_default_desktop_icon(entry: str, icon_path: Path) -> str:
+    main_group = re.search(r"(?ms)^\[Desktop Entry\]\n.*?(?=^\[|\Z)", entry)
+    if main_group is None:
+        raise ValueError("Mục Claude gốc thiếu nhóm [Desktop Entry]")
+
+    # Claude may remove its generated entries when refreshing launcher actions.
+    group = re.sub(r"(?m)^X-Claude-Generated=[^\n]*\n?", "", main_group[0])
+    icon = f"Icon={icon_path}"
+    group, count = re.subn(r"(?m)^Icon=[^\n]*", lambda _: icon, group, count=1)
+    if not count:
+        group = group.replace("[Desktop Entry]\n", f"[Desktop Entry]\n{icon}\n", 1)
+    return entry[:main_group.start()] + group + entry[main_group.end():]
+
+
+def repair_default_desktop(settings: Settings) -> Path:
+    """Restore the default Claude App Menu entry and assign a normalized icon."""
+    name = settings.default_desktop_file
+    if Path(name).name != name or not name.endswith(".desktop") or name in (APP_DESKTOP_NAME, settings.dispatcher_desktop):
+        raise ValueError(f"Tên mục App Menu của Claude gốc không hợp lệ: {name!r}")
+
+    destination = Path(settings.app_dir) / name
+    if destination.is_file():
+        entry = destination.read_text(encoding="utf-8")
+    else:
+        data_dirs = (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(os.pathsep)
+        candidates = (Path(directory) / "applications" / name for directory in data_dirs if directory)
+        template = next((path for path in candidates if path.is_file()), None)
+        entry = template.read_text(encoding="utf-8") if template else _new_default_desktop(settings)
+
+    icon_path = Path(settings.icon_dir).absolute() / f"{destination.stem}-cpm.png"
+    updated = _set_default_desktop_icon(entry, icon_path)
+    icons.save_png(icons.load_desktop_icon(settings.resolved_base_icon), icon_path)
+    if not destination.is_file() or destination.is_symlink() or updated != entry:
+        atomic_write_text(destination, updated)
+    refresh_desktop_caches(settings.app_dir, settings.icon_theme_dir)
+    return destination
 
 
 def user_menu_path(settings: Settings) -> str:

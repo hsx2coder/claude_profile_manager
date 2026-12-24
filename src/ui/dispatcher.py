@@ -43,7 +43,7 @@ class DispatcherWindow(Adw.ApplicationWindow):
             if first is None or route == p.name:
                 first = row
         row = Adw.ActionRow(title="Claude gốc (mặc định)", subtitle=pm.s.default_data_dir, activatable=True)
-        row.add_prefix(profile_image(pm.s.base_icon, 40))
+        row.add_prefix(profile_image(pm.s.resolved_base_icon, 40))
         row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
         row.connect("activated", lambda *_: self.choose("default"))
         g.add(row)

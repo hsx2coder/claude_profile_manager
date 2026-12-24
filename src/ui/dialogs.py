@@ -466,7 +466,7 @@ PATH_FIELDS = [
     ("claude_desktop_bin", "Chương trình Claude Desktop"),
     ("launcher", "Script launcher"),
     ("appid_so", "Thư viện app-id (LD_PRELOAD)"),
-    ("base_icon", "Icon gốc"),
+    ("base_icon", "Icon gốc (trống = tự dò)"),
     ("font_path", "Font chữ huy hiệu"),
     ("cli_binary", "Claude Code CLI (trống = tự dò)"),
     ("wrapper_dir", "Thư mục lệnh claude-<tên>"),
@@ -513,6 +513,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
             row.set_text(getattr(s, key))
             if key == "cli_binary":
                 row.set_tooltip_text(f"Đang dùng: {found}")
+            if key == "base_icon":
+                row.set_tooltip_text(f"Đang dùng: {s.resolved_base_icon or 'không tìm thấy'}")
             row.connect("apply", lambda r, k=key: self._set(k, r.get_text().strip(), refresh=True))
             g2.add(row)
         p2.add(g2)

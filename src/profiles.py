@@ -15,6 +15,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from pathlib import Path
 from typing import Callable
 
 from . import icons, mimeapps, processes, route_guard
@@ -22,6 +23,7 @@ from .config import MetaStore, Settings, atomic_write_text
 from .util import clean_env, desktop_exec_quote, mark_trusted, refresh_desktop_caches
 
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+LAUNCHER_MARKER = "# Managed by Claude Profile Manager"
 # Tên hệ thống + tên trùng lệnh có sẵn trong ~/.local/bin (claude-<name> dùng cho wrapper CLI).
 RESERVED = {"default", "claude", "popup", "chooser", "prompt", "auth-dispatcher", "profile-manager",
             "profile-launch", "desktop", "desktop-update", "code", "cli"}
@@ -193,7 +195,7 @@ class ProfileManager:
     def launcher_script(self) -> str:
         return (
             "#!/usr/bin/env bash\n"
-            "# Managed by Claude Profile Manager\n"
+            f"{LAUNCHER_MARKER}\n"
             "set -euo pipefail\n\n"
             'if [ "$#" -lt 1 ] || [ -z "${1:-}" ]; then\n'
             '    echo "Usage: claude-profile-launch <profile> [args...]" >&2\n'
@@ -209,10 +211,14 @@ class ProfileManager:
         )
 
     def ensure_launcher(self, force: bool = False) -> bool:
-        """Cài launcher nếu chưa có (hoặc force). Trả về True nếu đã ghi."""
-        if os.path.exists(self.s.launcher) and not force:
-            return False
-        atomic_write_text(self.s.launcher, self.launcher_script(), mode=0o755)
+        """Install the launcher or refresh an outdated launcher managed by this app."""
+        path = Path(self.s.launcher)
+        script = self.launcher_script()
+        if path.exists() and not force:
+            current = path.read_bytes()
+            if LAUNCHER_MARKER.encode() not in current.splitlines() or current == script.encode():
+                return False
+        atomic_write_text(path, script, mode=0o755)
         return True
 
     def desktop_entry(self, name: str, meta: dict) -> str:
@@ -261,7 +267,7 @@ class ProfileManager:
         self.ensure_launcher()
         if regenerate_icon or not os.path.exists(self.icon_path(name)):
             color = icons.render_icon(
-                name, self.icon_path(name), base_icon=self.s.base_icon, icon_dir=self.s.icon_dir,
+                name, self.icon_path(name), base_icon=self.s.resolved_base_icon, icon_dir=self.s.icon_dir,
                 font_path=self.s.font_path, color=meta.get("color") or "", letter=meta.get("letter") or "",
             )
             if not meta.get("color"):

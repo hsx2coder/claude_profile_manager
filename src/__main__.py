@@ -41,7 +41,7 @@ def run_cli(argv: list[str]) -> int:
     r.add_argument("--keep-data", action="store_true")
     r.add_argument("--remove-cli", action="store_true")
     r.add_argument("-y", "--yes", action="store_true")
-    sub.add_parser("repair", help="Tạo lại icon và .desktop").add_argument("name")
+    sub.add_parser("repair", help="Tạo lại icon và .desktop ('default' = Claude gốc)").add_argument("name")
     rn = sub.add_parser("rename", help="Đổi tên profile")
     rn.add_argument("old")
     rn.add_argument("new")
@@ -132,7 +132,10 @@ def run_cli(argv: list[str]) -> int:
             pm.remove(a.name, keep_data=a.keep_data, remove_cli=a.remove_cli, log=lambda m: print("  " + m))
             print("✅ Xong")
         elif a.cmd == "repair":
-            pm.repair(a.name, log=lambda m: print("  " + m))
+            if a.name == "default":
+                print(f"✅ {integration.repair_default_desktop(pm.s)}")
+            else:
+                pm.repair(a.name, log=lambda m: print("  " + m))
         elif a.cmd == "rename":
             pm.rename(a.old, a.new, log=lambda m: print("  " + m))
         elif a.cmd == "route":
