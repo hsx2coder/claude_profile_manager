@@ -192,17 +192,16 @@ class MainWindow(Adw.ApplicationWindow):
         self.int_banner.connect("button-clicked", lambda *_: self._install_integration())
         tv.add_top_bar(self.int_banner)
 
-        self.dash_stack = Gtk.Stack()
-        empty = Adw.StatusPage(icon_name="system-users-symbolic", title="Chưa có profile nào",
-                               description="Mỗi profile là một phiên Claude Desktop độc lập (tài khoản riêng) "
-                                           "kèm cấu hình Claude Code CLI riêng.")
-        b = text_button("Tạo profile đầu tiên", lambda: self.activate_action("win.new", None),
-                        css="suggested-action pill")
-        b.set_halign(Gtk.Align.CENTER)
-        empty.set_child(b)
-        self.dash_stack.add_named(empty, "empty")
-
         page = Adw.PreferencesPage()
+        original = Adw.PreferencesGroup(title="Claude gốc")
+        self.default_row = Adw.ActionRow(title="Claude (mặc định)", subtitle=self.pm.s.default_data_dir)
+        self.default_row.add_prefix(profile_image(self.pm.s.base_icon, 32))
+        self.default_row.add_suffix(icon_button("folder-open-symbolic", "Mở thư mục",
+                                                lambda: open_path(self.pm.s.default_data_dir)))
+        self.default_row.add_suffix(text_button("Mở", lambda: self.launch("default")))
+        original.add(self.default_row)
+        page.add(original)
+
         g = Adw.PreferencesGroup(title="Liên kết đăng nhập claude://",
                                  description="Ứng dụng nhận token khi bạn đăng nhập Claude trên trình duyệt. "
                                              "Chọn 'Popup' để được hỏi mỗi lần.")
@@ -220,20 +219,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.dash_rows: list[Gtk.Widget] = []
         page.add(self.dash_group)
 
-        g3 = Adw.PreferencesGroup(title="Claude gốc")
-        self.default_row = Adw.ActionRow(title="Claude (mặc định)", subtitle=self.pm.s.default_data_dir)
-        self.default_row.add_prefix(profile_image(self.pm.s.base_icon, 32))
-        self.default_row.add_suffix(icon_button("folder-open-symbolic", "Mở thư mục",
-                                                lambda: open_path(self.pm.s.default_data_dir)))
-        self.default_row.add_suffix(text_button("Mở", lambda: self.launch("default")))
-        g3.add(self.default_row)
-        page.add(g3)
-
         self.log_group = Adw.PreferencesGroup(title="Hoạt động gần đây")
         self.log_rows: list[Gtk.Widget] = []
         page.add(self.log_group)
-        self.dash_stack.add_named(page, "list")
-        tv.set_content(self.dash_stack)
+        tv.set_content(page)
         return tv
 
     def _on_route_combo(self, *_a) -> None:
@@ -251,7 +240,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _update_dashboard(self) -> None:
         self.int_banner.set_revealed(not integration.dispatcher_is_ours(self.pm.s))
-        self.dash_stack.set_visible_child_name("list" if self._names else "empty")
+        self.dash_group.set_description("" if self._names else "Chưa có profile riêng.")
         # route combo
         keys = ["popup", "default"] + self._names
         labels = ["Popup chọn profile mỗi lần đăng nhập", "Claude gốc"] + [

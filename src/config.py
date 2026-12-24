@@ -8,11 +8,15 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import threading
 from pathlib import Path
 from typing import Any
+
+
+SYSTEM_CLAUDE_DESKTOP_BIN = "/usr/bin/claude-desktop"
 
 
 def _home() -> Path:
@@ -66,7 +70,7 @@ class Settings:
     desktop_dir: str = ""
     icon_dir: str = ""
     mimeapps: str = ""
-    claude_desktop_bin: str = "/usr/bin/claude-desktop"
+    claude_desktop_bin: str = SYSTEM_CLAUDE_DESKTOP_BIN
     default_desktop_file: str = "com.anthropic.Claude.desktop"
     default_data_dir: str = ""
     launcher: str = ""
@@ -86,6 +90,15 @@ class Settings:
 
     def __post_init__(self) -> None:
         h = _home()
+        if not self.claude_desktop_bin or (
+            self.claude_desktop_bin == SYSTEM_CLAUDE_DESKTOP_BIN
+            and not shutil.which(SYSTEM_CLAUDE_DESKTOP_BIN)
+        ):
+            self.claude_desktop_bin = (
+                shutil.which(str(h / ".local/bin/claude-desktop"))
+                or shutil.which("claude-desktop")
+                or SYSTEM_CLAUDE_DESKTOP_BIN
+            )
         defaults = {
             "dummy_root": str(h / ".claude-dummy"),
             "app_dir": str(h / ".local/share/applications"),

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -54,6 +55,22 @@ class NameTests(unittest.TestCase):
         self.assertEqual(desktop_exec_quote("/a b/c"), '"/a b/c"')
         self.assertEqual(desktop_exec_quote("50%"), "50%%")
         self.assertEqual(desktop_exec_quote('a"$b'), '"a\\"\\$b"')
+
+
+class SettingsTests(unittest.TestCase):
+    def test_desktop_binary_falls_back_to_user_install(self):
+        system_bin = "/usr/bin/claude-desktop"
+        home = Path("/test/home")
+        user_bin = str(home / ".local/bin/claude-desktop")
+        with tempfile.TemporaryDirectory() as dirname:
+            path = Path(dirname) / "settings.json"
+            path.write_text(json.dumps({"claude_desktop_bin": system_bin}), encoding="utf-8")
+            with patch("src.config._home", return_value=home), patch(
+                "src.config.shutil.which", side_effect=lambda command: user_bin if command == user_bin else None
+            ):
+                self.assertEqual(Settings().claude_desktop_bin, user_bin)
+                self.assertEqual(Settings.load(path).claude_desktop_bin, user_bin)
+                self.assertEqual(Settings(claude_desktop_bin="/custom/claude").claude_desktop_bin, "/custom/claude")
 
 
 class CreateTests(Env):
