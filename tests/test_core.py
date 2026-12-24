@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from PIL import Image  # noqa: E402
 
-from claude_profile_manager import archive, browsers, cli_auth, icons, integration, mimeapps, processes  # noqa: E402
-from claude_profile_manager.config import MetaStore, Settings  # noqa: E402
-from claude_profile_manager.profiles import ProfileError, ProfileManager, validate_name  # noqa: E402
-from claude_profile_manager.util import clean_env, desktop_exec_quote  # noqa: E402
+from src import archive, browsers, cli_auth, icons, integration, mimeapps, processes  # noqa: E402
+from src.config import MetaStore, Settings  # noqa: E402
+from src.profiles import ProfileError, ProfileManager, validate_name  # noqa: E402
+from src.util import clean_env, desktop_exec_quote  # noqa: E402
 
 
 class Env(unittest.TestCase):
@@ -445,7 +445,7 @@ class IntegrationTests(Env):
         done = integration.install(self.s, dispatcher=False)
         cmd = Path(integration.user_command_path(self.s))
         self.assertIn(integration.COMMAND_MARKER, cmd.read_text())
-        self.assertIn("-m claude_profile_manager", cmd.read_text())
+        self.assertIn("-m src", cmd.read_text())
         self.assertTrue(Path(integration.user_icon_path(self.s)).read_bytes().lstrip().startswith(b"<"))
         menu = Path(integration.user_menu_path(self.s)).read_text()
         self.assertIn(f"Icon={integration.APP_ID}", menu)

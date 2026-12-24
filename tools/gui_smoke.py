@@ -11,13 +11,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import claude_profile_manager.ui  # noqa: E402,F401
+import src.ui  # noqa: E402,F401
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from claude_profile_manager import cli_auth  # noqa: E402
-from claude_profile_manager.ui import app as app_mod  # noqa: E402
-from claude_profile_manager.ui.dialogs import CreateProfileDialog  # noqa: E402
-from claude_profile_manager.ui.cli_login import CliLoginDialog  # noqa: E402
+from src import cli_auth  # noqa: E402
+from src.ui import app as app_mod  # noqa: E402
+from src.ui.dialogs import CreateProfileDialog  # noqa: E402
+from src.ui.cli_login import CliLoginDialog  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from screenshot import render  # noqa: E402
@@ -168,14 +168,14 @@ def main() -> int:
         # đổi màu + lưu desktop
         page = win.page
         page.d_color_auto.set_active(False)
-        from claude_profile_manager.ui.common import rgba_from_hex
+        from src.ui.common import rgba_from_hex
 
         page.d_color.set_rgba(rgba_from_hex("#14b8a6"))
         page.d_letter.set_text("S")
         page._save_desktop()
 
     def s_after_save():
-        from claude_profile_manager import icons
+        from src import icons
 
         win = app.win
         p = win.pm.get("smoke")

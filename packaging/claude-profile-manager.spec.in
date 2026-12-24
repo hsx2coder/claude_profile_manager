@@ -33,7 +33,7 @@ routes claude:// sign-in links and keeps a separate Claude Code CLI login per pr
 
 %install
 install -d %{buildroot}%{appdir}
-cp -a claude_profile_manager data %{buildroot}%{appdir}/
+cp -a src data %{buildroot}%{appdir}/
 install -Dm755 packaging/claude-profile-manager.launcher %{buildroot}%{_bindir}/claude-profile-manager
 install -Dm644 packaging/%{appid}.desktop %{buildroot}%{_datadir}/applications/%{appid}.desktop
 install -Dm644 data/claude-profile-manager.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg

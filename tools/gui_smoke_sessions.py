@@ -85,12 +85,12 @@ def seed() -> None:
 
 seed()
 
-import claude_profile_manager.ui  # noqa: E402,F401
+import src.ui  # noqa: E402,F401
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from claude_profile_manager import sessions  # noqa: E402
-from claude_profile_manager.ui import app as app_mod  # noqa: E402
-from claude_profile_manager.ui.sync_dialog import SyncDialog  # noqa: E402
+from src import sessions  # noqa: E402
+from src.ui import app as app_mod  # noqa: E402
+from src.ui.sync_dialog import SyncDialog  # noqa: E402
 from screenshot import render  # noqa: E402
 
 results: list[tuple[str, bool, str]] = []

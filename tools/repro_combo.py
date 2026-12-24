@@ -10,10 +10,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import claude_profile_manager.ui  # noqa: E402,F401
+import src.ui  # noqa: E402,F401
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-from claude_profile_manager.ui import app as app_mod  # noqa: E402
+from src.ui import app as app_mod  # noqa: E402
 
 WHICH = sys.argv[1] if len(sys.argv) > 1 else "route"
 INDEX = int(sys.argv[2]) if len(sys.argv) > 2 else 0

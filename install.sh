@@ -45,7 +45,7 @@ die()    { printf '\033[1;31m ✘\033[0m %s\n' "$*" >&2; exit 1; }
 # Tích hợp (popup claude://, App Menu, lệnh) là theo user → không chạy cả script bằng root.
 [[ $EUID -ne 0 ]] || die "Đừng chạy bằng sudo/root — script tự gọi sudo khi cần cài gói."
 
-VERSION=$(python3 -c 'import re; print(re.search(r"^VERSION\s*=\s*\"([^\"]+)\"", open("claude_profile_manager/__init__.py").read(), re.M).group(1))')
+VERSION=$(python3 -c 'import re; print(re.search(r"^VERSION\s*=\s*\"([^\"]+)\"", open("src/__init__.py").read(), re.M).group(1))')
 DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 USER_PYZ_DIR=$DATA_HOME/$NAME
 USER_PYZ=$USER_PYZ_DIR/$NAME.pyz
@@ -70,7 +70,7 @@ pkg_family() {
 
 stop_running_app() {
   # Bản đang mở vẫn chạy mã cũ; nhắc người dùng thay vì tự kill.
-  if pgrep -f -- "-m claude_profile_manager( |$)|$NAME\.pyz( |$)" >/dev/null 2>&1; then
+  if pgrep -f -- "-m src( |$)|$NAME\.pyz( |$)" >/dev/null 2>&1; then
     c_warn "App đang mở — đóng và mở lại để dùng bản mới."
   fi
 }

@@ -31,7 +31,7 @@ Tùy chọn `install.sh`: `--no-dispatcher` (không nhận `claude://`), `--no-b
 
 | Kiểu cài | Mã app | Lệnh | App Menu / icon |
 |---|---|---|---|
-| Mã nguồn (`python3 -m claude_profile_manager install`) | thư mục này | `~/.local/bin/claude-profile-manager` | `~/.local/share/...` |
+| Mã nguồn (`python3 -m src install`) | thư mục này | `~/.local/bin/claude-profile-manager` | `~/.local/share/...` |
 | `--user` (binary .pyz) | `~/.local/share/claude-profile-manager/*.pyz` | `~/.local/bin/claude-profile-manager` | `~/.local/share/...` |
 | Gói rpm/deb | `/usr/share/claude-profile-manager/` | `/usr/bin/claude-profile-manager` | `/usr/share/...` |
 
@@ -40,13 +40,13 @@ Khi cài gói hệ thống, bước tích hợp tự xóa lệnh/mục menu/icon
 ## Chạy
 
 ```bash
-cd "/home/beheoxinh/Desktop/Claude Scripts/claude-profile" && python3 -m claude_profile_manager
+cd "/home/beheoxinh/Desktop/Claude Scripts/claude-profile" && python3 -m src
 ```
 
 Cài vào hệ thống (lệnh `claude-profile-manager`, mục App Menu, popup chọn profile cho `claude://`):
 
 ```bash
-cd "/home/beheoxinh/Desktop/Claude Scripts/claude-profile" && python3 -m claude_profile_manager install
+cd "/home/beheoxinh/Desktop/Claude Scripts/claude-profile" && python3 -m src install
 ```
 
 `install` sao lưu `claude-auth-dispatcher.desktop` (Zenity) thành `.desktop.bak` trước khi thay. `uninstall` gỡ tích hợp và khôi phục bản Zenity cũ. Có thể làm cả hai trong GUI: **Tùy chọn → Tích hợp**.
@@ -86,7 +86,7 @@ ngược lại. File của session nguồn không bao giờ bị sửa.
 
 | Script cũ | Trong app |
 |---|---|
-| `claude-add-profile.sh <tên>` | Nút **+** / Ctrl+N, hoặc `python3 -m claude_profile_manager create <tên>` |
+| `claude-add-profile.sh <tên>` | Nút **+** / Ctrl+N, hoặc `python3 -m src create <tên>` |
 | `claude-remove-profile.sh <tên>` | Nút thùng rác / chuột phải → Xóa profile / Ctrl+Delete, hoặc `... remove <tên>` |
 | `claude-rearm-auth.sh <tên>` | Tab Tổng quan → "Đăng nhập Desktop ngay", hoặc `... route <tên>` |
 | Dispatcher Zenity | Popup GTK (`--dispatch URL`) |
@@ -94,16 +94,16 @@ ngược lại. File của session nguồn không bao giờ bị sửa.
 ## Dòng lệnh
 
 ```bash
-python3 -m claude_profile_manager --help
+python3 -m src --help
 ```
 
 Lệnh con: `list create remove repair rename route launch stop cli-status cli-login cli-logout cli-run wrapper export import install uninstall sessions`.
 
 ```bash
-python3 -m claude_profile_manager sessions list [--profile P] [--kind desktop|cli] [--json]
-python3 -m claude_profile_manager sessions copy <profile-nguồn> <id hoặc ≥6 ký tự đầu> <profile-đích> [--stop-running]
-python3 -m claude_profile_manager sessions sync --dry-run          # xem trước
-python3 -m claude_profile_manager sessions sync [--profiles a,b] [--kind desktop|cli] [--include-archived] [--stop-running]
+python3 -m src sessions list [--profile P] [--kind desktop|cli] [--json]
+python3 -m src sessions copy <profile-nguồn> <id hoặc ≥6 ký tự đầu> <profile-đích> [--stop-running]
+python3 -m src sessions sync --dry-run          # xem trước
+python3 -m src sessions sync [--profiles a,b] [--kind desktop|cli] [--include-archived] [--stop-running]
 ```
 
 `sessions copy` trả mã thoát 3 khi Claude Desktop của profile đích đang mở (thêm `--stop-running` để dừng, chép rồi

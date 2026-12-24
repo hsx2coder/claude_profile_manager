@@ -21,9 +21,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from claude_profile_manager import mimeapps, route_guard, sessions  # noqa: E402
-from claude_profile_manager.config import MetaStore, Settings  # noqa: E402
-from claude_profile_manager.profiles import ProfileManager  # noqa: E402
+from src import mimeapps, route_guard, sessions  # noqa: E402
+from src.config import MetaStore, Settings  # noqa: E402
+from src.profiles import ProfileManager  # noqa: E402
 
 CWD = "/work/proj a"
 SLUG = "-work-proj-a"
@@ -396,7 +396,7 @@ class RouteGuardTests(Sandbox):
 
 class CliCommandTests(Sandbox):
     def test_cli_sessions_sync_dry_run(self):
-        from claude_profile_manager import __main__ as entry
+        from src import __main__ as entry
         for p in ("a", "b", "c"):
             self.code_dir(p)
         self.desktop_session("a", "X")
@@ -411,7 +411,7 @@ class CliCommandTests(Sandbox):
     def test_cli_sessions_list_json(self):
         self.desktop_session("a", "X")
         buf = io.StringIO()
-        from claude_profile_manager import __main__ as entry
+        from src import __main__ as entry
         with mock.patch.object(entry, "_pm", return_value=self.pm), redirect_stdout(buf):
             rc = entry.main(["sessions", "list", "--kind", "desktop", "--json"])
         self.assertEqual(rc, 0)

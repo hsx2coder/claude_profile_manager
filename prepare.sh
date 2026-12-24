@@ -173,5 +173,5 @@ else
   c_warn "Chưa thấy Claude Desktop — app cần nó để mở profile (không cài tự động)"
 fi
 
-[[ $FAIL -eq 0 ]] && c_info "Xong. Chạy thử: python3 -m claude_profile_manager  |  build: ./build.sh"
+[[ $FAIL -eq 0 ]] && c_info "Xong. Chạy thử: python3 -m src  |  build: ./build.sh"
 exit $FAIL

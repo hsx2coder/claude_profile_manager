@@ -5,4 +5,4 @@ CLAUDE_PM_LAUNCHER="$(readlink -f "$0")"
 export CLAUDE_PM_LAUNCHER
 PYTHONPATH="@APPDIR@${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONPATH
-exec /usr/bin/python3 -P -m claude_profile_manager "$@"
+exec /usr/bin/python3 -P -m src "$@"

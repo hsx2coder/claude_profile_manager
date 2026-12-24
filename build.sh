@@ -40,7 +40,7 @@ if [[ ${#TARGETS[@]} -eq 0 ]]; then TARGETS=(binary rpm deb); EXPLICIT=0; fi
 want() { local t; for t in "${TARGETS[@]}"; do [[ $t == "$1" ]] && return 0; done; return 1; }
 
 command -v python3 >/dev/null || die "Thiếu python3 — chạy ./prepare.sh"
-VERSION=$(python3 -c 'import re; print(re.search(r"^VERSION\s*=\s*\"([^\"]+)\"", open("claude_profile_manager/__init__.py").read(), re.M).group(1))')
+VERSION=$(python3 -c 'import re; print(re.search(r"^VERSION\s*=\s*\"([^\"]+)\"", open("src/__init__.py").read(), re.M).group(1))')
 [[ $VERSION =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "VERSION không hợp lệ: '$VERSION'"
 DATE=$(date -u +%Y-%m-%d)
 c_info "$NAME $VERSION → $DIST"
@@ -68,7 +68,7 @@ if [[ $RUN_TESTS -eq 1 ]]; then
   if command -v ruff >/dev/null; then LINT=(ruff); elif command -v uvx >/dev/null; then LINT=(uvx ruff); else LINT=(); fi
   if [[ ${#LINT[@]} -gt 0 ]]; then
     c_info "Lint (${LINT[*]} --select F,E9)"
-    "${LINT[@]}" check --quiet --select F,E9 claude_profile_manager tests tools || die "Lint lỗi"
+    "${LINT[@]}" check --quiet --select F,E9 src tests tools || die "Lint lỗi"
     c_ok "Lint sạch"
   fi
 fi
@@ -78,7 +78,7 @@ rm -rf "$BUILD"
 SRC=$BUILD/src/$NAME-$VERSION
 mkdir -p "$SRC" "$DIST"
 tar -C "$ROOT" --exclude='__pycache__' --exclude='*.pyc' -cf - \
-  claude_profile_manager data packaging README.md | tar -C "$SRC" -xf -
+  src data packaging README.md | tar -C "$SRC" -xf -
 sed -i "s|@APPDIR@|$APPDIR|g" "$SRC/packaging/$NAME.launcher"
 sed -i "s|@VERSION@|$VERSION|g; s|@DATE@|$DATE|g" "$SRC/packaging/$APPID.metainfo.xml"
 
@@ -104,11 +104,11 @@ if want binary; then
   c_info "Binary (zipapp)"
   PYZ_DIR=$BUILD/pyz
   mkdir -p "$PYZ_DIR"
-  cp -a "$SRC/claude_profile_manager" "$SRC/data" "$PYZ_DIR/"
+  cp -a "$SRC/src" "$SRC/data" "$PYZ_DIR/"
   cat >"$PYZ_DIR/__main__.py" <<'PY'
 import sys
 
-from claude_profile_manager.__main__ import main
+from src.__main__ import main
 
 sys.exit(main())
 PY
@@ -151,7 +151,7 @@ if want deb && ! skipped deb; then
   R=$BUILD/deb/${NAME}_${DEBV}_all
   mkdir -p "$R/DEBIAN" "$R$APPDIR" "$R/usr/bin" "$R/usr/share/applications" \
            "$R/usr/share/icons/hicolor/scalable/apps" "$R/usr/share/metainfo" "$R/usr/share/doc/$NAME"
-  cp -a "$SRC/claude_profile_manager" "$SRC/data" "$R$APPDIR/"
+  cp -a "$SRC/src" "$SRC/data" "$R$APPDIR/"
   install -m755 "$SRC/packaging/$NAME.launcher" "$R/usr/bin/$NAME"
   install -m644 "$SRC/packaging/$APPID.desktop" "$R/usr/share/applications/$APPID.desktop"
   install -m644 "$SRC/data/claude-profile-manager.svg" "$R/usr/share/icons/hicolor/scalable/apps/$APPID.svg"

@@ -9,13 +9,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import claude_profile_manager.ui  # noqa: E402,F401  (require_version)
+import src.ui  # noqa: E402,F401  (require_version)
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from claude_profile_manager.config import MetaStore, Settings  # noqa: E402
-from claude_profile_manager.profiles import ProfileManager  # noqa: E402
-from claude_profile_manager.ui import app as app_mod  # noqa: E402
-from claude_profile_manager.ui.dialogs import CreateProfileDialog, PreferencesDialog  # noqa: E402
+from src.config import MetaStore, Settings  # noqa: E402
+from src.profiles import ProfileManager  # noqa: E402
+from src.ui import app as app_mod  # noqa: E402
+from src.ui.dialogs import CreateProfileDialog, PreferencesDialog  # noqa: E402
 
 
 def render(win: Gtk.Window, out: str) -> None:
@@ -66,7 +66,7 @@ def main() -> None:
         elif what == "prefs":
             PreferencesDialog(win).present(win)
         elif what == "dispatch":
-            from claude_profile_manager.ui.dispatcher import DispatcherWindow
+            from src.ui.dispatcher import DispatcherWindow
 
             d = DispatcherWindow(app, ProfileManager(Settings.load(), MetaStore()), "claude://claude.ai/login?code=x")
             d.present()
