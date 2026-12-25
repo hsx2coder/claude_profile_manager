@@ -44,6 +44,12 @@ RESET_FIELDS = {"remoteMcpServersConfig": [], "startedFromEnvironmentId": None, 
                 "steeredByRemoteClient": False, "interruptedAwaitingPerson": None}
 DROP_FIELDS = ("promptAppendSnapshot", "toolSurfaceSnapshot")
 
+# Thinking chỉ dùng được trong tổ chức đã tạo ra nó → bỏ khi chép sang tổ chức khác.
+THINKING_TYPES = ("thinking", "redacted_thinking")
+_STRIP_MARKERS = (b'"thinking"', b'"redacted_thinking"', b'"api-request')
+# Giá trị của các khoá tham chiếu (parentUuid, leafUuid, sourceToolAssistantUUID…).
+_UUID_REF = re.compile(rb'[Uu](?:uid|UID)":\s*"([0-9a-f-]{36})"')
+
 
 class SessionError(Exception):
     pass
@@ -386,24 +392,65 @@ def list_sessions(pm, profiles: Iterable[str] | None = None, kinds: Iterable[str
 
 
 # ---- fork transcript ------------------------------------------------------------
-def _rewrite_jsonl(src: str, dst: str, old: str, new: str) -> None:
-    """Chép src → dst (atomic), đổi sessionId old → new. Chỉ parse dòng có chứa id cũ; dòng hỏng giữ nguyên;
+def _relink(value, dropped: dict[str, str | None]):
+    """Trỏ mọi tham chiếu tới bản ghi đã bỏ về tổ tiên còn lại; trong danh sách thì loại hẳn."""
+    if isinstance(value, dict):
+        return {k: _relink(v, dropped) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_relink(v, dropped) for v in value if not (isinstance(v, str) and v in dropped)]
+    if isinstance(value, str) and value in dropped:
+        return dropped[value]
+    return value
+
+
+def _strip_record(d: dict, dropped: dict[str, str | None]) -> dict | None:
+    """Bỏ thinking (chữ ký gắn với tổ chức tạo ra nó) và bản ghi request dùng để phát lại.
+    Trả về bản ghi đã sửa, None nếu bỏ cả dòng."""
+    if str(d.get("type", "")).startswith("api-request"):
+        return None
+    d = _relink(d, dropped) if dropped else d
+    msg = d.get("message")
+    content = msg.get("content") if d.get("type") == "assistant" and isinstance(msg, dict) else None
+    if isinstance(content, list):
+        kept = [b for b in content if not (isinstance(b, dict) and b.get("type") in THINKING_TYPES)]
+        if not kept and content:
+            if d.get("uuid"):
+                dropped[d["uuid"]] = d.get("parentUuid")
+            return None
+        d = {**d, "message": {**msg, "content": kept}}
+    return d
+
+
+def _rewrite_jsonl(src: str, dst: str, old: str, new: str, strip_thinking: bool = False) -> None:
+    """Chép src → dst (atomic), đổi sessionId old → new. Chỉ parse dòng cần sửa; dòng hỏng giữ nguyên;
     dòng cuối chưa có '\\n' (đang ghi dở) bị bỏ."""
     old_b = old.encode()
+    dropped: dict[str, str | None] = {}
     fd, tmp = tempfile.mkstemp(prefix=f".{os.path.basename(dst)}.", dir=os.path.dirname(dst))
     try:
         with open(src, "rb") as fi, os.fdopen(fd, "wb") as fo:
             for ln in fi:
                 if not ln.endswith(b"\n"):
                     break
-                if old_b in ln:
+                if strip_thinking and ln.startswith(b'{"type":"api-request'):
+                    continue  # bỏ ngay, khỏi parse (những dòng này rất lớn)
+                strip = strip_thinking and (
+                    any(m in ln for m in _STRIP_MARKERS)
+                    or bool(dropped) and (b'uuids"' in ln
+                                          or any(u.decode() in dropped for u in _UUID_REF.findall(ln))))
+                if strip or old_b in ln:
                     try:
                         d = json.loads(ln)
                     except ValueError:
                         d = None
-                    if isinstance(d, dict) and d.get("sessionId") == old:
-                        d["sessionId"] = new
-                        ln = (json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+                    if isinstance(d, dict):
+                        out = _strip_record(d, dropped) if strip else d
+                        if out is None:
+                            continue
+                        if out.get("sessionId") == old:
+                            out = {**out, "sessionId": new}
+                        if out != d:
+                            ln = (json.dumps(out, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
                 fo.write(ln)
         os.chmod(tmp, os.stat(src).st_mode & 0o777)
         os.replace(tmp, dst)
@@ -436,8 +483,21 @@ def _remove(paths: list[str]) -> None:
                 pass
 
 
-def fork_transcript(src_jsonl: str, dst_project_dir: str) -> tuple[str, list[str]]:
+def _cli_org(root: str) -> str:
+    """organizationUuid đang đăng nhập ở thư mục cấu hình CLI; "" nếu không biết."""
+    home = os.path.expanduser("~/.claude")
+    path = f"{home}.json" if os.path.realpath(root) == os.path.realpath(home) else os.path.join(root, ".claude.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return str(json.load(fh)["oauthAccount"]["organizationUuid"] or "")
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def fork_transcript(src_jsonl: str, dst_project_dir: str, *,
+                    strip_thinking: bool = False) -> tuple[str, list[str]]:
     """Nhân bản transcript sang uuid mới trong dst_project_dir (+ thư mục kèm và file-history).
+    strip_thinking: đích thuộc tổ chức khác → bỏ thinking khỏi bản sao (bản gốc giữ nguyên).
     Trả về (uuid mới, các đường dẫn đã tạo). Lỗi giữa chừng → dọn mọi thứ đã tạo."""
     old = os.path.basename(src_jsonl)[: -len(".jsonl")]
     new = str(uuid.uuid4())
@@ -449,7 +509,7 @@ def fork_transcript(src_jsonl: str, dst_project_dir: str) -> tuple[str, list[str
             os.makedirs(dst_project_dir)
             created.append(dst_project_dir)
         dst = os.path.join(dst_project_dir, f"{new}.jsonl")
-        _rewrite_jsonl(src_jsonl, dst, old, new)
+        _rewrite_jsonl(src_jsonl, dst, old, new, strip_thinking)
         created.append(dst)
         side = src_jsonl[: -len(".jsonl")]
         if os.path.isdir(side):
@@ -458,7 +518,7 @@ def fork_transcript(src_jsonl: str, dst_project_dir: str) -> tuple[str, list[str
             created.append(nside)
             for j in Path(nside).rglob("*.jsonl"):
                 if j.is_file() and not j.is_symlink():
-                    _rewrite_jsonl(str(j), str(j), old, new)
+                    _rewrite_jsonl(str(j), str(j), old, new, strip_thinking and "tool-results" not in j.parts)
         fh = os.path.join(src_root, "file-history", old)
         if os.path.isdir(fh):
             nfh = os.path.join(dst_root, "file-history", new)
@@ -605,7 +665,9 @@ def _copy_desktop(pm, session: Session, dst: str, ledger: Ledger, allow_running:
         raise SessionError(f"Không đọc được metadata của session: {e}") from e
     proj_dir = os.path.dirname(session.transcript)
     _check_space(proj_dir, session.size)
-    new, created = fork_transcript(session.transcript, proj_dir)
+    # <data>/claude-code-sessions/<account>/<org>/local_*.json
+    strip = os.path.basename(os.path.dirname(session.meta_path)) != os.path.basename(tdir)
+    new, created = fork_transcript(session.transcript, proj_dir, strip_thinking=strip)
     try:
         lid = f"local_{uuid.uuid4()}"
         m = dict(meta)
@@ -637,7 +699,9 @@ def _copy_cli(pm, session: Session, dst: str, ledger: Ledger) -> Session:
         raise SessionError("Profile đích dùng cùng thư mục CLI với nguồn.")
     proj_dir = os.path.join(locs[dst], "projects", os.path.basename(os.path.dirname(session.transcript)))
     _check_space(locs[dst], session.size)
-    new, created = fork_transcript(session.transcript, proj_dir)
+    org = _cli_org(src_root)
+    new, created = fork_transcript(session.transcript, proj_dir,
+                                   strip_thinking=not org or org != _cli_org(locs[dst]))
     try:
         ledger.add(CLI, (session.profile, session.id), (dst, new))
     except BaseException:

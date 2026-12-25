@@ -151,6 +151,45 @@ class ForkTests(Sandbox):
         self.assertIn(str(self.claude / "file-history" / new), created)
 
 
+class ThinkingTests(Sandbox):
+    def rows(self, cid: str) -> tuple[list[str], str]:
+        """Transcript dạng thật: user → thinking → text+thinking, kèm bản ghi phát lại request."""
+        u, th, tx = (str(uuid.uuid4()) for _ in range(3))
+        think = {"type": "thinking", "thinking": "", "signature": "sig"}
+        rows = [
+            {"type": "user", "uuid": u, "parentUuid": None, "message": {"role": "user", "content": "hỏi"}},
+            {"type": "assistant", "uuid": th, "parentUuid": u, "message": {"content": [think]}},
+            {"type": "assistant", "uuid": tx, "parentUuid": th,
+             "message": {"content": [think, {"type": "text", "text": "đáp"}]}},
+            {"type": "api-request-blob", "message": {"role": "assistant", "content": [think]}},
+            {"type": "last-prompt", "leafUuid": th},
+        ]
+        return [line({"sessionId": cid, **r}) for r in rows], u
+
+    def copy_to(self, dst_org: str) -> tuple[list[dict], str]:
+        cid = str(uuid.uuid4())
+        rows, user_uuid = self.rows(cid)
+        src = self.transcript(cid)
+        src.write_text("".join(rows), encoding="utf-8")
+        self.desktop_session("a", cli_id=cid)
+        self.code_dir("b", org=dst_org)
+        out = sessions.copy_session(self.pm, self.find("desktop", "a")[0], "b", ledger=self.ledger)
+        self.assertEqual(src.read_text(encoding="utf-8"), "".join(rows))  # nguồn giữ nguyên
+        return [json.loads(x) for x in Path(out.transcript).read_text(encoding="utf-8").splitlines()], user_uuid
+
+    def test_other_org_strips_thinking_and_relinks(self):
+        got, user_uuid = self.copy_to("org-khac")
+        self.assertEqual([r["type"] for r in got], ["user", "assistant", "last-prompt"])
+        self.assertEqual(got[1]["parentUuid"], user_uuid)
+        self.assertEqual(got[2]["leafUuid"], user_uuid)
+        self.assertEqual(got[1]["message"]["content"], [{"type": "text", "text": "đáp"}])
+
+    def test_same_org_keeps_thinking(self):
+        got, _ = self.copy_to("org")
+        self.assertEqual(len(got), 5)
+        self.assertEqual(got[1]["message"]["content"][0]["type"], "thinking")
+
+
 class ListTests(Sandbox):
     def test_list_desktop_fields(self):
         meta = self.desktop_session("a", "Tiêu đề", archived=True, activity=1_800_000_123_000)
